@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>扫雷</title>
+<style>
+  #returnBtn {
+    display: inline-block;
+    margin: 12px;
+    padding: 10px 24px;
+    font-size: 18px;
+    font-weight: bold;
+    background-color: #09f;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  #returnBtn:hover {
+    background-color: #0077cc;
+  }
+
+  #board {
+    width: 260px; /* 10 * 24 + 9 * 2 */
+    font-size: 0;
+  }
+  .cell {
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
+    background: #999;
+    color: #000;
+    font-size: 14px;
+    border-radius: 3px;
+    display: inline-block;
+    margin-right: 2px;
+    margin-bottom: 2px;
+    box-sizing: border-box;
+    cursor: default;
+    vertical-align: top;
+    border: 2px solid transparent;
+    outline: none;
+    user-select:none;
+  }
+  .cell:nth-child(10n) {
+    margin-right: 0;
+  }
+  .rev {
+    background: #eee;
+  }
+  .flag {
+    background: #f99;
+  }
+  .cur {
+    border-color: #09f;
+  }
+</style>
+</head>
+<body>
+
+<button id="returnBtn" onclick="window.location.href='./'">返回</button>
+
+<div id="board" tabindex="0" aria-label="扫雷游戏棋盘"></div>
+
+<script>
+(function(){
+  var R=10, C=10, M=20;
+  var board = document.getElementById('board');
+  var g, started, over, cur, revCnt;
+  var cells = []; // 存储每个格子的DOM元素引用
+
+  function initGrid(){
+    g = [];
+    for(var r=0;r<R;r++){
+      var row=[];
+      for(var c=0;c<C;c++){
+        row.push({mine:false, cnt:0, rev:false, flag:false});
+      }
+      g.push(row);
+    }
+    started=false;
+    over=false;
+    cur={r:0,c:0};
+    revCnt=0;
+  }
+
+  // 初始化棋盘DOM，只执行一次
+  function createBoard(){
+    board.innerHTML = '';
+    cells = [];
+    for(var r=0;r<R;r++){
+      for(var c=0;c<C;c++){
+        var d=document.createElement('div');
+        d.className = 'cell';
+        d.setAttribute('tabindex', '-1');
+        d.style.userSelect = 'none';
+        (function(rr,cc){
+          d.onclick = function(){
+            openCell(rr,cc);
+            board.focus();
+          };
+          d.oncontextmenu = function(e){
+            if(e.preventDefault) e.preventDefault();
+            e.returnValue = false;
+            toggleFlag(rr,cc);
+            return false;
+          };
+        })(r,c);
+        board.appendChild(d);
+        cells.push(d);
+      }
+    }
+  }
+
+  function placeMines(sr, sc){
+    var bad = {};
+    for(var dr=-1; dr<=1; dr++){
+      for(var dc=-1; dc<=1; dc++){
+        var nr = sr+dr, nc = sc+dc;
+        if(nr>=0 && nr<R && nc>=0 && nc<C){
+          bad[nr*C+nc] = true;
+        }
+      }
+    }
+
+    var arr = [];
+    for(var i=0; i<R*C; i++){
+      if(!bad[i]) arr.push(i);
+    }
+
+    for(var i=arr.length-1; i>0; i--){
+      var j = Math.floor(Math.random()*(i+1));
+      var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+
+    for(var k=0;k<M && k<arr.length;k++){
+      var p = arr[k];
+      var rr = Math.floor(p/C), cc = p%C;
+      g[rr][cc].mine = true;
+    }
+
+    for(var r=0;r<R;r++){
+      for(var c=0;c<C;c++){
+        if(g[r][c].mine){
+          g[r][c].cnt = -1;
+          continue;
+        }
+        var n=0;
+        for(var dr=-1; dr<=1; dr++){
+          for(var dc=-1; dc<=1; dc++){
+            if(dr===0 && dc===0) continue;
+            var nr = r+dr, nc = c+dc;
+            if(nr>=0 && nr<R && nc>=0 && nc<C && g[nr][nc].mine) n++;
+          }
+        }
+        g[r][c].cnt = n;
+      }
+    }
+  }
+
+  function bfsReveal(sr, sc){
+    var q = [[sr, sc]];
+    var seen = {};
+    while(q.length){
+      var pair = q.shift();
+      var r = pair[0], c = pair[1];
+      var key = r + ',' + c;
+      if(seen[key]) continue;
+      seen[key] = true;
+      if(r<0 || r>=R || c<0 || c>=C) continue;
+      var cell = g[r][c];
+      if(cell.rev || cell.flag) continue;
+      cell.rev = true; revCnt++;
+      if(cell.cnt === 0){
+        for(var dr=-1; dr<=1; dr++){
+          for(var dc=-1; dc<=1; dc++){
+            if(dr===0 && dc===0) continue;
+            var nr = r+dr, nc = c+dc;
+            if(nr>=0 && nr<R && nc>=0 && nc<C) q.push([nr, nc]);
+          }
+        }
+      }
+    }
+  }
+
+  function openCell(r,c){
+    if(over) return;
+    var cell = g[r][c];
+    if(cell.flag || cell.rev) return;
+
+    if(!started){
+      placeMines(r,c);
+      started=true;
+    }
+
+    if(cell.mine){
+      for(var i=0;i<R;i++){
+        for(var j=0;j<C;j++){
+          if(g[i][j].mine) g[i][j].rev = true;
+        }
+      }
+      over = true;
+      updateBoard();
+      alert('踩雷了！游戏结束。按回车重新开始。');
+      return;
+    }
+
+    if(cell.cnt === 0){
+      bfsReveal(r,c);
+    } else {
+      cell.rev = true;
+      revCnt++;
+    }
+
+    if(revCnt === R*C - M){
+      over = true;
+      // 标记所有雷
+      for(var i2=0;i2<R;i2++){
+        for(var j2=0;j2<C;j2++){
+          if(g[i2][j2].mine) g[i2][j2].flag = true;
+        }
+      }
+      updateBoard();
+      alert('恭喜，游戏胜利！按回车重新开始。');
+      return;
+    }
+
+    updateBoard();
+  }
+
+  function toggleFlag(r,c){
+    if(over) return;
+    var cell = g[r][c];
+    if(cell.rev) return;
+    cell.flag = !cell.flag;
+    updateBoard();
+  }
+
+  // 只更新已有DOM格子状态
+  function updateBoard(){
+    for(var r=0;r<R;r++){
+      for(var c=0;c<C;c++){
+        var idx = r*C + c;
+        var cell = g[r][c];
+        var d = cells[idx];
+        d.className = 'cell';
+        if(cell.rev) d.className += ' rev';
+        if(cell.flag) d.className += ' flag';
+        if(r === cur.r && c === cur.c && !over) d.className += ' cur';
+
+        // 更新文本内容
+        if(cell.rev){
+          if(cell.mine) d.textContent = '*';
+          else d.textContent = cell.cnt > 0 ? cell.cnt : '';
+        } else {
+          d.textContent = cell.flag ? '⚑' : '';
+        }
+      }
+    }
+  }
+
+  function moveCursor(dr, dc){
+    if(over) return;
+    cur.r = (cur.r + dr + R) % R;
+    cur.c = (cur.c + dc + C) % C;
+    updateBoard();
+  }
+
+  function keyHandler(e){
+    e = e || window.event;
+    var kc = e.keyCode || e.which || 0;
+
+    if(over && kc === 13){
+      initGrid();
+      updateBoard();
+      over = false;
+      return false;
+    }
+
+    if(kc === 38){ // 上
+      moveCursor(-1, 0);
+      return false;
+    }
+    if(kc === 40){ // 下
+      moveCursor(1, 0);
+      return false;
+    }
+    if(kc === 37){ // 左
+      moveCursor(0, -1);
+      return false;
+    }
+    if(kc === 39){ // 右
+      moveCursor(0, 1);
+      return false;
+    }
+    if(kc === 127){ // 删除 标记
+      toggleFlag(cur.r, cur.c);
+      return false;
+    }
+    if(kc === 13){ // 回车 打开
+      openCell(cur.r, cur.c);
+      return false;
+    }
+	if(kc === 27){ // 返回
+      window.location.href='./'
+      return false;
+    }
+  }
+
+  board.setAttribute('tabindex', '0');
+  board.focus();
+
+  document.onkeydown = keyHandler;
+
+  initGrid();
+  createBoard();
+  updateBoard();
+})();
+</script>
+
+</body>
+</html>

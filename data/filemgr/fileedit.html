@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>分块文件编辑器</title>
+<style>body{font-family:Arial;padding:20px}#editor{border:1px solid #ccc;padding:10px;max-width:800px}.line{margin-bottom:8px}.chunk{display:inline-block;width:120px;margin-right:4px}.chunk input{width:100%;box-sizing:border-box;font-family:monospace}button.addLineBtn{margin-left:12px}#returnBtn{display:inline-block;margin:12px;padding:10px 24px;font-size:18px;font-weight:bold;background-color:#09f;color:white;border:none;border-radius:8px;cursor:pointer;user-select:none;}#returnBtn:hover{background-color:#0077cc;}</style>
+</head>
+<body>
+<button id="returnBtn" onclick="window.location.href='./'">返回</button>
+<input id="filePath" placeholder="文件路径 (例如 /test.txt)" style="width:300px;">
+<button onclick="loadFile()">加载文件</button>
+<button onclick="saveFile()">保存文件</button>
+<div id="editor"></div>
+<script>
+var MAX_CHUNK_LEN = 20;
+function splitLineToChunks(line) {
+  var chunks = [];
+  for(var i=0; i<line.length; i+=MAX_CHUNK_LEN) {
+    chunks.push(line.substr(i, MAX_CHUNK_LEN));
+  }
+  if(chunks.length === 0) chunks.push(''); // 空行至少一个块
+  return chunks;
+}
+function joinChunks(chunks) {
+  return chunks.join('');
+}
+function renderEditor(lines) {
+  var editor = document.getElementById('editor');
+  editor.innerHTML = '';
+  for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    (function(lineChunks, lineIndex) {
+      var lineDiv = document.createElement('div');
+      lineDiv.className = 'line';
+      for (var chunkIndex = 0; chunkIndex < lineChunks.length; chunkIndex++) {
+        var chunk = lineChunks[chunkIndex];
+        var span = document.createElement('span');
+        span.className = 'chunk';
+        var input = document.createElement('input');
+        input.type = 'text';
+        //input.maxLength = MAX_CHUNK_LEN;
+        input.value = chunk;
+        input.onblur = function() {
+          updateChunksFromInput();
+        };
+        span.appendChild(input);
+        lineDiv.appendChild(span);
+      }
+      var delLineBtn = document.createElement('button');
+      delLineBtn.textContent = '删除行';
+      delLineBtn.style.marginLeft = '12px';
+      delLineBtn.onclick = function() {
+        if (confirm('确定删除这一行吗？')) {
+          lines.splice(lineIndex, 1);
+          renderEditor(lines);
+        }
+      };
+      lineDiv.appendChild(delLineBtn);
+      var addLineBtn = document.createElement('button');
+      addLineBtn.textContent = '+ 追加行';
+      addLineBtn.className = 'addLineBtn';
+      addLineBtn.onclick = function() {
+        lines.splice(lineIndex + 1, 0, ['']);
+        renderEditor(lines);
+      };
+      lineDiv.appendChild(addLineBtn);
+      editor.appendChild(lineDiv);
+    })(lines[lineIndex], lineIndex);
+  }
+}
+function updateChunksFromInput() {
+  var editor = document.getElementById('editor');
+  var lines = [];
+  for (var i = 0; i < editor.children.length; i++) {
+    var lineDiv = editor.children[i];
+    var inputs = lineDiv.getElementsByTagName('input');
+    var lineStr = '';
+    for (var j = 0; j < inputs.length; j++) {
+      lineStr += inputs[j].value;
+    }
+    lines.push(splitLineToChunks(lineStr));
+  }
+  renderEditor(lines);
+}
+function loadFile() {
+  var path = document.getElementById('filePath').value.trim();
+  if (!path) {
+    alert('请输入文件路径');
+    return;
+  }
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', path, true);
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState === 4) {
+      if (xhr.status === 200) {
+        var text = xhr.responseText;
+        // 兼容性拆行，不用正则
+        var rawLines = text.split('\n');
+        var lines = [];
+        for (var i = 0; i < rawLines.length; i++) {
+          var line = rawLines[i];
+          if (line.length > 0 && line.charCodeAt(line.length - 1) === 13) {
+            line = line.substring(0, line.length - 1);
+          }
+          lines.push(splitLineToChunks(line));
+        }
+        renderEditor(lines);
+      } else {
+        alert('加载失败，状态码: ' + xhr.status);
+      }
+    }
+  };
+  xhr.send();
+}
+function saveFile() {
+  var path = document.getElementById('filePath').value.trim();
+  if (!path) {
+    alert('请输入文件路径');
+    return;
+  }
+  var editor = document.getElementById('editor');
+  var lines = [];
+  for (var i = 0; i < editor.children.length; i++) {
+    var lineDiv = editor.children[i];
+    var inputs = lineDiv.getElementsByTagName('input');
+    var lineStr = '';
+    for (var j = 0; j < inputs.length; j++) {
+      lineStr += inputs[j].value;
+    }
+    lines.push(lineStr);
+  }
+  var content = lines.join('\n');
+  var data = 'path=' + encodeURIComponent(path) + '&content=' + encodeURIComponent(content);
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', '/edit', true);
+  xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState === 4) {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        alert('保存成功');
+      } else {
+        alert('保存失败，状态码: ' + xhr.status);
+      }
+    }
+  };
+  xhr.send(data);
+}
+function getQueryVariable(variable) {
+  var query = window.location.search.substring(1);
+  var vars = query.split('&');
+  for (var i=0; i<vars.length; i++) {
+    var pair = vars[i].split('=');
+    if(decodeURIComponent(pair[0]) === variable) {
+      return decodeURIComponent(pair[1]);
+    }
+  }
+  return null;
+}
+// 读取URL参数path，页面加载时自动加载文件
+window.onload = function() {
+  var path = getQueryVariable('path');
+  if(!path) {
+    alert('未指定文件路径');
+    return;
+  }
+  document.getElementById('filePath').value = path;
+  loadFile();
+};
+</script>
+</body>
+</html>

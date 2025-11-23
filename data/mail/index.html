@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<style>
+#returnBtn{display:inline-block;margin:1px;padding:5px 24px;font-size:18px;font-weight:bold;background-color:#09f;color:white;border:none;border-radius:8px;cursor:pointer;user-select:none;}#returnBtn:hover{background-color:#0077cc;}
+</style>
+<object name="dcObj" type="application/x-simple-plugin" style="width:0px;height:0px;"></object>
+</head>
+<body>
+<button id="returnBtn" onclick="location.href='/'">返回</button>
+  <h1>收件箱</h1>
+  <div id="receive"></div>
+
+  <h1>已发送</h1>
+  <div id="send"></div>
+
+  <!-- 写信按钮 -->
+  <button id="writeMailBtn" style="margin: 20px auto; display: block; padding: 10px 20px; font-size: 16px; cursor: pointer;">
+    写信
+  </button>
+
+<script>
+var MAC;
+if (!dcObj.getTerminalInfo) {
+    MAC = "123";
+} else {
+    var n = dcObj.getTerminalInfo();
+    MAC = JSON.parse(n).result[1];
+}
+
+var localData = {
+  id: 0,
+  data: {
+    receive: [],
+    send: []
+  }
+};
+
+function fetchUserdata(mac, cb){
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "/fetchUserdata?mac=" + encodeURIComponent(mac), true);
+    xhr.onreadystatechange = function(){
+        if(xhr.readyState === 4){
+            if(xhr.status === 200){
+                if(xhr.responseText.trim() === ""){
+                    cb(null); // 无更新
+                } else {
+                    try {
+                        cb(JSON.parse(xhr.responseText));
+                    } catch(e){
+                        cb(null);
+                    }
+                }
+            } else {
+                cb(null);
+            }
+        }
+    };
+    xhr.send();
+}
+
+function render() {
+    var rHtml = "";
+    var sHtml = "";
+    var i;
+
+    for (i = 0; i < localData.data.receive.length; i++) {
+        var m = localData.data.receive[i];
+		var toStr = encodeURIComponent(m.to.join(";"));
+		var contentStr = encodeURIComponent(m.content);
+        rHtml +=
+            '<div style="border:1px solid #ccc;margin:6px;padding:6px;">' +
+            '<b>来自：</b>' + escapeHtml(m.from) + '<br>' +
+            '<b>时间：</b>' + new Date(m.time * 1000).toLocaleString() + '<br>' +
+            '<pre>' + escapeHtml(m.content) + '</pre>' +
+			'<button onclick="location.href=\'send.html?to=' + toStr + '&content=' + contentStr + '\'">编辑</button>' +
+            '</div>';
+    }
+
+    for (i = 0; i < localData.data.send.length; i++) {
+        var m2 = localData.data.send[i];
+		var toStr = encodeURIComponent(m2.to.join(";"));
+		var contentStr = encodeURIComponent(m2.content);
+        sHtml +=
+            '<div style="border:1px solid #ccc;margin:6px;padding:6px;">' +
+            '<b>收件人：</b>' + escapeHtml(m2.to.join(";")) + '<br>' +
+            '<b>时间：</b>' + new Date(m2.time * 1000).toLocaleString() + '<br>' +
+            '<pre>' + escapeHtml(m2.content) + '</pre>' +
+			'<button onclick="location.href=\'send.html?to=' + toStr + '&content=' + contentStr + '\'">编辑</button>' +
+            '</div>';
+    }
+
+    document.getElementById("receive").innerHTML = rHtml;
+    document.getElementById("send").innerHTML = sHtml;
+}
+
+function escapeHtml(text) {
+  if (!text) return "";
+  return text.replace(/[&<>"']/g, function(m) {
+    return {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[m];
+  });
+}
+
+function refreshUserdata() {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "/fetchUserdata?mac=" + encodeURIComponent(MAC) + "&id=" + localData.id, true);
+    xhr.onreadystatechange = function(){
+        if(xhr.readyState === 4){
+            if(xhr.status === 200){
+                if(xhr.responseText.trim() === "") {
+                    // 服务器id相同，无更新
+                    return;
+                }
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if(data.id && data.id !== localData.id){
+                        localData = data;
+                        render();
+                    }
+                } catch(e){
+                    // 出错忽略
+                }
+            }
+        }
+    };
+    xhr.send();
+}
+
+window.onload = function() {
+    refreshUserdata();
+    setInterval(refreshUserdata, 10000); // 10秒刷新一次
+    // 写信按钮绑定跳转事件
+    document.getElementById('writeMailBtn').onclick = function(){
+        window.location.href = 'send.html';
+    };
+};
+</script>
+</body>

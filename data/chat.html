@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<title>简易聊天</title>
+<style>
+  body{font-family:Arial,sans-serif;margin:5px;background:#fff;}#returnBtn{position:fixed;top:10px;left:10px;width:80px;height:30px;background-color:#09f;color:#fff;border:none;cursor:pointer;font-size:14px;line-height:30px;text-align:center;border-radius:3px;}#chat{width:300px;height:300px;border:1px solid #ccc;overflow-y:auto;padding:8px;font-size:14px;background:#f9f9f9;margin-bottom:8px;margin-left:150px;}.msg{margin:4px 0;padding:6px 8px;border-radius:4px;clear:both;max-width:80%;word-wrap:break-word;white-space:normal;}.msg.self{background-color:#d0e6ff;color:#004a99;float:right;text-align:right;}.msg.other{background-color:#e0e0e0;color:#333;float:left;text-align:left;}.fromId{font-weight:bold;margin-right:6px;}#inputArea{width:300px;overflow:hidden;margin-left:150px;}#msgInput{width:220px;height:30px;font-size:14px;padding:4px;box-sizing:border-box;float:left;}#sendBtn{width:30px;height:38px;float:right;cursor:pointer;font-size:14px;}
+</style>
+<object name="dcObj" type="application/x-simple-plugin" style="width:0px;height:0px;"></object>
+</head>
+<body>
+<button id="returnBtn" onclick="location.href='./'">返回</button>
+<div id="chat" aria-live="polite" aria-label="聊天消息"></div>
+<div id="inputArea">
+  <input type="text" id="msgInput" placeholder="请输入消息" />
+  <button id="sendBtn">发送</button>
+</div>
+<script src="scripts/mac.js" ></script>
+<script src="scripts/chat.js" ></script>
+</body>
+</html>

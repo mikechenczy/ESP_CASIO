@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>战绩排行榜</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 600px; margin: 20px auto; }
+    h1 { text-align: center; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+    th { background-color: #f0c040; }#returnBtn{display:inline-block;margin:1px;padding:5px 24px;font-size:18px;font-weight:bold;background-color:#09f;color:white;border:none;border-radius:8px;cursor:pointer;user-select:none;}#returnBtn:hover{background-color:#0077cc;}
+  </style>
+</head>
+<body>
+<button id="returnBtn" onclick="window.location.href='./'">返回</button>
+  <h1>战绩排行榜</h1>
+  <div>
+    <label for="gameSelect">选择游戏：</label>
+    <select id="gameSelect">
+      <option value="gold_miner" selected>黄金矿工</option>
+      <!-- 未来可以添加更多游戏 -->
+    </select>
+  </div>
+  <table id="leaderboard">
+    <thead>
+      <tr>
+        <th>排名</th>
+        <th>玩家</th>
+        <th>分数</th>
+      </tr>
+    </thead>
+    <tbody>
+    </tbody>
+  </table>
+<script src="/scripts/mac.js" ></script>
+  <script>
+    var gameSelect = document.getElementById('gameSelect');
+var leaderboardBody = document.getElementById('leaderboard').getElementsByTagName('tbody')[0];
+
+function clearLeaderboard() {
+  while (leaderboardBody.firstChild) {
+    leaderboardBody.removeChild(leaderboardBody.firstChild);
+  }
+}
+
+function createRow(rank, playerName, score) {
+  var tr = document.createElement('tr');
+
+  var tdRank = document.createElement('td');
+  tdRank.textContent = rank;
+  tr.appendChild(tdRank);
+
+  var tdPlayer = document.createElement('td');
+  tdPlayer.textContent = playerName;
+  tr.appendChild(tdPlayer);
+
+  var tdScore = document.createElement('td');
+  tdScore.textContent = score;
+  tr.appendChild(tdScore);
+
+  return tr;
+}
+
+function createMessageRow(text) {
+  var tr = document.createElement('tr');
+  var td = document.createElement('td');
+  td.colSpan = 3;
+  td.style.textAlign = 'center';
+  td.textContent = text;
+  tr.appendChild(td);
+  return tr;
+}
+
+function fetchAndRenderLeaderboard(gameMac) {
+  clearLeaderboard();
+  leaderboardBody.appendChild(createMessageRow('加载中...'));
+
+  var url = '/fetchUserdata?mac=' + encodeURIComponent(gameMac);
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', url, true);
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState === 4) {
+      clearLeaderboard();
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          var dataObj = data.data || {};
+          var scoreObj = dataObj.score;
+
+          if (typeof scoreObj !== 'object' || scoreObj === null || Object.keys(scoreObj).length === 0) {
+            leaderboardBody.appendChild(createMessageRow('暂无数据'));
+            return;
+          }
+
+          var list = [];
+          for (var mac in scoreObj) {
+            if (scoreObj.hasOwnProperty(mac)) {
+              list.push({ mac: mac, score: scoreObj[mac] });
+            }
+          }
+
+          list.sort(function(a, b) {
+            return b.score - a.score;
+          });
+
+          for (var i = 0; i < list.length; i++) {
+            leaderboardBody.appendChild(createRow(i + 1, getIdName(list[i].mac), list[i].score));
+          }
+        } catch (e) {
+          leaderboardBody.appendChild(createMessageRow('数据解析错误'));
+          console.error('数据解析错误', e);
+        }
+      } else {
+        leaderboardBody.appendChild(createMessageRow('加载失败'));
+        console.error('请求失败，状态码: ' + xhr.status);
+      }
+    }
+  };
+  xhr.send();
+}
+
+gameSelect.addEventListener('change', function() {
+  fetchAndRenderLeaderboard(gameSelect.value);
+});
+
+fetchAndRenderLeaderboard(gameSelect.value);
+
+  </script>
+</body>
+</html>

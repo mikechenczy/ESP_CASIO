@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>俄罗斯方块</title>
+<style>
+  body {
+    background: #222;
+    color: #eee;
+    font-family: monospace, Arial;
+    margin-top: 20px;
+  }
+  #container {
+    width: 600px;
+    margin: 0 auto;
+  }
+  #sidebar {
+    float: left;
+    width: 150px;
+    text-align: left;
+  }
+  #board-container {
+    float: left;
+    margin-left: 20px;
+  }
+  table {
+    border-collapse: collapse;
+    background: #000;
+  }
+  td {
+    width: 20px;
+    height: 20px;
+    border: 1px solid #333;
+    background-color: black;
+  }
+  #score {
+    font-size: 18px;
+    margin-bottom: 10px;
+  }
+  #msg {
+    color: red;
+    font-weight: bold;
+    margin-bottom: 10px;
+  }
+  /* 清除浮动 */
+  .clear {
+    clear: both;
+  }
+</style>
+</head>
+<body>
+
+<div id="container">
+  <div id="sidebar">
+    <div id="score">得分: 0</div>
+    <div id="msg"></div>
+    <div>← → 移动，↑ 旋转，↓ 加速下落，回车暂停</div>
+  </div>
+
+  <div id="board-container">
+    <table id="board"></table>
+  </div>
+
+  <div class="clear"></div>
+</div>
+
+<script>
+// 兼容IE8+,无箭头函数
+
+var ROWS = 18;
+var COLS = 10;
+
+var colors = [
+  'black',
+  'cyan',    // I
+  'blue',    // J
+  'orange',  // L
+  'yellow',  // O
+  'green',   // S
+  'purple',  // T
+  'red'      // Z
+];
+
+// 7种形状，4种旋转状态
+var SHAPES = [
+  [],
+  [ // I
+    [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    [[0,0,1,0],[0,0,1,0],[0,0,1,0],[0,0,1,0]],
+    [[0,0,0,0],[0,0,0,0],[1,1,1,1],[0,0,0,0]],
+    [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]]
+  ],
+  [ // J
+    [[1,0,0],[1,1,1],[0,0,0]],
+    [[0,1,1],[0,1,0],[0,1,0]],
+    [[0,0,0],[1,1,1],[0,0,1]],
+    [[0,1,0],[0,1,0],[1,1,0]]
+  ],
+  [ // L
+    [[0,0,1],[1,1,1],[0,0,0]],
+    [[0,1,0],[0,1,0],[0,1,1]],
+    [[0,0,0],[1,1,1],[1,0,0]],
+    [[1,1,0],[0,1,0],[0,1,0]]
+  ],
+  [ // O
+    [[1,1],[1,1]],
+    [[1,1],[1,1]],
+    [[1,1],[1,1]],
+    [[1,1],[1,1]]
+  ],
+  [ // S
+    [[0,1,1],[1,1,0],[0,0,0]],
+    [[0,1,0],[0,1,1],[0,0,1]],
+    [[0,0,0],[0,1,1],[1,1,0]],
+    [[1,0,0],[1,1,0],[0,1,0]]
+  ],
+  [ // T
+    [[0,1,0],[1,1,1],[0,0,0]],
+    [[0,1,0],[0,1,1],[0,1,0]],
+    [[0,0,0],[1,1,1],[0,1,0]],
+    [[0,1,0],[1,1,0],[0,1,0]]
+  ],
+  [ // Z
+    [[1,1,0],[0,1,1],[0,0,0]],
+    [[0,0,1],[0,1,1],[0,1,0]],
+    [[0,0,0],[1,1,0],[0,1,1]],
+    [[0,1,0],[1,1,0],[1,0,0]]
+  ]
+];
+
+var board = [];
+var currentPiece = null;
+var currentRow = 0;
+var currentCol = 0;
+var currentRotation = 0;
+var currentType = 1;
+var score = 0;
+var gameOver = false;
+var paused = false;
+var dropInterval = 800;
+var dropTimer = null;
+
+// 生成棋盘表格
+function createBoard() {
+  var boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+  for (var r=0;r<ROWS;r++) {
+    var tr = document.createElement('tr');
+    board[r] = [];
+    for (var c=0;c<COLS;c++) {
+      var td = document.createElement('td');
+      tr.appendChild(td);
+      board[r][c] = 0;
+    }
+    boardEl.appendChild(tr);
+  }
+}
+
+// 更新单元格颜色
+function setCell(r,c,colorIndex) {
+  var row = document.getElementById('board').rows[r];
+  if (!row) return;
+  var cell = row.cells[c];
+  if (!cell) return;
+  cell.style.backgroundColor = colors[colorIndex];
+}
+
+// 画整个棋盘
+function drawBoard() {
+  for (var r=0;r<ROWS;r++) {
+    for (var c=0;c<COLS;c++) {
+      setCell(r,c,board[r][c]);
+    }
+  }
+}
+
+// 画当前方块
+function drawPiece(type, rotation, row, col, value) {
+  var shape = SHAPES[type][rotation];
+  for (var r=0;r<shape.length;r++) {
+    for (var c=0;c<shape[r].length;c++) {
+      if (shape[r][c]) {
+        var drawRow = row + r;
+        var drawCol = col + c;
+        if (drawRow >= 0 && drawRow < ROWS && drawCol >= 0 && drawCol < COLS) {
+          setCell(drawRow, drawCol, value ? type : 0);
+        }
+      }
+    }
+  }
+}
+
+// 检查碰撞
+function collision(row,col,rotation) {
+  var shape = SHAPES[currentType][rotation];
+  for (var r=0;r<shape.length;r++) {
+    for (var c=0;c<shape[r].length;c++) {
+      if (shape[r][c]) {
+        var x = col + c;
+        var y = row + r;
+        if (x < 0 || x >= COLS || y >= ROWS) return true;
+        if (y >= 0 && board[y][x] !== 0) return true;
+      }
+    }
+  }
+  return false;
+}
+
+// 固定当前方块到棋盘
+function lockPiece() {
+  var shape = SHAPES[currentType][currentRotation];
+  for (var r=0;r<shape.length;r++) {
+    for (var c=0;c<shape[r].length;c++) {
+      if (shape[r][c]) {
+        var x = currentCol + c;
+        var y = currentRow + r;
+        if (y >= 0) board[y][x] = currentType;
+      }
+    }
+  }
+}
+
+// 清除满行并返回清除行数
+function clearLines() {
+  var lines = 0;
+  for (var r=ROWS-1;r>=0;r--) {
+    var full = true;
+    for (var c=0;c<COLS;c++) {
+      if (board[r][c] === 0) {
+        full = false;
+        break;
+      }
+    }
+    if (full) {
+      lines++;
+      for (var rr=r; rr>0; rr--) {
+        for (var cc=0; cc<COLS; cc++) {
+          board[rr][cc] = board[rr-1][cc];
+        }
+      }
+      for (var cc=0; cc<COLS; cc++) {
+        board[0][cc] = 0;
+      }
+      r++; // 重新检测这一行
+    }
+  }
+  return lines;
+}
+
+// 更新得分显示
+function updateScore(lines) {
+  score += lines * 10;
+  document.getElementById('score').innerHTML = '得分: ' + score;
+}
+
+// 生成新方块
+function newPiece() {
+  currentType = Math.floor(Math.random()*7)+1;
+  currentRotation = 0;
+  currentRow = -2;
+  currentCol = Math.floor(COLS/2) - 2;
+  if (collision(currentRow,currentCol,currentRotation)) {
+    gameOver = true;
+    clearInterval(dropTimer);
+    document.getElementById('msg').innerHTML = "游戏结束！得分：" + score;
+  }
+}
+
+// 绘制当前状态（重绘棋盘和当前方块）
+function draw() {
+  drawBoard();
+  drawPiece(currentType, currentRotation, currentRow, currentCol, true);
+}
+
+// 方块下落
+function drop() {
+  if (paused || gameOver) return;
+  if (!collision(currentRow+1,currentCol,currentRotation)) {
+    currentRow++;
+  } else {
+    lockPiece();
+    var lines = clearLines();
+    if (lines > 0) updateScore(lines);
+    newPiece();
+  }
+  draw();
+}
+
+// 快速下落
+function hardDrop() {
+  while(!collision(currentRow+1,currentCol,currentRotation)) {
+    currentRow++;
+  }
+  drop();
+}
+
+// 旋转方块
+function rotate() {
+  var newRot = (currentRotation+1) % SHAPES[currentType].length;
+  if (!collision(currentRow,currentCol,newRot)) {
+    currentRotation = newRot;
+    draw();
+  }
+}
+
+// 左移
+function moveLeft() {
+  if (!collision(currentRow,currentCol-1,currentRotation)) {
+    currentCol--;
+    draw();
+  }
+}
+
+// 右移
+function moveRight() {
+  if (!collision(currentRow,currentCol+1,currentRotation)) {
+    currentCol++;
+    draw();
+  }
+}
+
+// 暂停切换
+function togglePause() {
+  paused = !paused;
+  if (paused) {
+    document.getElementById('msg').innerHTML = "游戏暂停";
+  } else {
+    document.getElementById('msg').innerHTML = "";
+  }
+}
+
+// 键盘事件
+document.onkeydown = function(e) {
+  e = e || window.event;
+  if (gameOver) return;
+  var key = e.keyCode;
+  switch(key) {
+    case 37: // 左
+      moveLeft();
+      break;
+    case 39: // 右
+      moveRight();
+      break;
+    case 38: // 上旋转
+      rotate();
+      break;
+    case 40: // 下加速下落
+      drop();
+      break;
+    case 13:
+      togglePause();
+      break;
+	case 27:
+      window.location.href='./'
+      break;
+  }
+};
+
+function startGame() {
+  createBoard();
+  score = 0;
+  gameOver = false;
+  paused = false;
+  updateScore(0);
+  newPiece();
+  if (dropTimer) clearInterval(dropTimer);
+  dropTimer = setInterval(drop, dropInterval);
+  draw();
+}
+
+startGame();
+
+</script>
+
+</body>
+</html>

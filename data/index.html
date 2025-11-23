@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>主界面</title>
+<style>
+  body{margin:0;padding:50px 0;font-family:Arial,sans-serif;text-align:center;background:#fff;}.container{display:inline-block;}button{width:120px;height:50px;margin:0 10px;font-size:16px;font-weight:normal;color:#fff;background-color:#0078d7;border:none;cursor:pointer;outline:none;}button:hover{background-color:#005a9e;}button:active{background-color:#003f6f;}
+</style>
+<object name="dcObj" type="application/x-simple-plugin" style="width:0px;height:0px;"></object>
+</head>
+<body>
+
+<div class="container">
+  <button onclick="location.href='documents/'">文档</button>
+  <button onclick="location.href='games/'">游戏</button>
+  <button onclick="location.href='chat.html'">聊天</button>
+  <button onclick="location.href='mail/'">邮箱</button>
+</div>
+
+<script>
+// -------------------------
+// 1. 获取 selfId（你提供的方式）
+// -------------------------
+var selfId;
+if (!dcObj.getTerminalInfo) {
+    selfId = "123";
+} else {
+    var n = dcObj.getTerminalInfo();
+    var o = JSON.parse(n);
+    selfId = o.result[1];
+}
+
+// -------------------------
+// 2. 基础函数：获取 / 更新 userdata
+// -------------------------
+function fetchUserdata(mac, cb){
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "fetchUserdata?mac=" + encodeURIComponent(mac), true);
+    xhr.onreadystatechange = function(){
+        if(xhr.readyState === 4){
+            if(xhr.status === 200){
+                if(xhr.responseText.trim() === ""){
+                    cb(null); // 服务端返回空，则判定无数据
+                } else {
+                    try {
+                        cb(JSON.parse(xhr.responseText));
+                    } catch(e){
+                        cb(null);
+                    }
+                }
+            } else {
+                cb(null);
+            }
+        }
+    };
+    xhr.send();
+}
+
+function updateUserdata(mac, obj, cb){
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "updateUserdata?mac=" + encodeURIComponent(mac), true);
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.onreadystatechange = function(){
+        if(xhr.readyState === 4){
+            if(xhr.status === 200){
+                if(xhr.responseText.trim() === ""){
+                    cb("NO_CHANGE");
+                } else {
+                    cb(xhr.responseText);
+                }
+            } else {
+                cb("ERR");
+            }
+        }
+    };
+    xhr.send(JSON.stringify(obj));
+}
+
+// -------------------------
+// 3. 启动时自动更新 lastLogin
+// -------------------------
+window.onload = function(){
+    fetchUserdata(selfId, function(data){
+        var now = Math.floor(Date.now()/1000);
+
+        // 若不存在→新建
+        if(!data || !data.data){
+            data = {
+                lastLogin: now,
+                receive: [],
+                send: []
+            };
+        } else {
+			data = data.data;
+            // 修改 lastLogin
+            data.lastLogin = now;
+        }
+
+        updateUserdata(selfId, data, function(ret){
+            // ret === "NO_CHANGE" 表示 id 相同无需更新
+            // 不需要 alert，静默即可
+            console.log("lastLogin 更新结果:", ret);
+        });
+    });
+};
+
+</script>
+
+</body>
+</html>

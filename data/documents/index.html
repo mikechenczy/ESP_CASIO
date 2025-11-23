@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>高中语文背诵篇目 目录</title>
+  <style>
+    body{font-family:Arial,sans-serif;padding:5px;background:#f9f9f9;}h1{margin-bottom:20px;}ul{list-style:none;padding:0;}li{margin:8px 0;}a{text-decoration:none;color:#0077cc;}a:hover{text-decoration:underline;}.meta{font-size:0.9em;color:#555;margin-left:8px;}#returnBtn{display:inline-block;margin:1px;padding:5px 24px;font-size:18px;font-weight:bold;background-color:#09f;color:white;border:none;border-radius:8px;cursor:pointer;user-select:none;}#returnBtn:hover{background-color:#0077cc;}
+  </style>
+</head>
+<body>
+  <button id="returnBtn" onclick="window.location.href='/'">返回</button>
+  <ul id="recitationList">加载中…</ul>
+
+  <script>
+    // 加载 JSON
+    function loadRecitations(callback) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', 'recitations.json', true);
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4) {
+          if (xhr.status === 200) {
+            var data = JSON.parse(xhr.responseText);
+            callback(data);
+          } else {
+            document.getElementById('recitationList').innerText = '加载失败';
+          }
+        }
+      };
+      xhr.send();
+    }
+
+    loadRecitations(function(list) {
+      var ul = document.getElementById('recitationList');
+      ul.innerHTML = '';
+      for (var i = 0; i < list.length; i++) {
+        var item = list[i];
+        var li = document.createElement('li');
+        var a = document.createElement('a');
+        a.href = 'reader.html?id=' + encodeURIComponent(item.id);
+        a.innerText = item.title;
+        li.appendChild(a);
+
+        var meta = document.createElement('span');
+        meta.className = 'meta';
+        meta.innerText = item.author + ' · ' + item.era;
+        li.appendChild(meta);
+
+        ul.appendChild(li);
+      }
+    });
+  </script>
+</body>
+</html>

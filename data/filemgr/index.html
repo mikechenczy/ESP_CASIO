@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>文件管理器</title>
+<style>
+  body{font-family:Arial;padding:20px;background:#f9f9f9;}
+  #fileList{max-width:600px;border:1px solid #ccc;background:#fff;padding:10px;}
+  .fileRow{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #eee;}
+  .fileName{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;color:blue;}
+  .fileName.dir{font-weight:bold;color:darkblue;}
+  button{margin-left:8px;}
+  #newFileName{width:300px;}
+  #currentPath{font-weight:bold;margin-bottom:10px;}
+  #returnBtn{display:inline-block;margin:12px;padding:10px 24px;font-size:18px;font-weight:bold;background-color:#09f;color:white;border:none;border-radius:8px;cursor:pointer;user-select:none;}
+  #returnBtn:hover{background-color:#0077cc;}
+</style>
+</head>
+<body>
+<button id="returnBtn" onclick="window.location.href='/'">返回</button>
+<h2>文件管理器</h2>
+<div id="currentPath">路径: /</div>
+<button onclick="goUp()">上一级</button>
+<br /><br />
+<input id="newFileName" placeholder="输入文件名或目录名（相对当前路径）" />
+<button onclick="createFile()">新建空文件</button>
+<button onclick="createDir()">新建目录</button>
+<button onclick="reloadList()">刷新列表</button>
+
+<div id="fileList">加载中...</div>
+
+<script>
+var currentPath = '/';
+
+function ajaxGet(url, cb) {
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', url, true);
+  xhr.onreadystatechange = function() {
+    if(xhr.readyState === 4) {
+      cb(xhr.status, xhr.responseText);
+    }
+  };
+  xhr.send();
+}
+
+function ajaxPost(url, data, cb) {
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', url, true);
+  xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+  xhr.onreadystatechange = function() {
+    if(xhr.readyState === 4) {
+      cb(xhr.status, xhr.responseText);
+    }
+  };
+  xhr.send(data);
+}
+
+function updatePathDisplay() {
+  document.getElementById('currentPath').textContent = '路径: ' + currentPath;
+}
+
+function goUp() {
+  if(currentPath === '/') return;
+  var parts = currentPath.split('/').filter(function(p){ return p; });
+  parts.pop();
+  currentPath = '/' + parts.join('/');
+  if(currentPath !== '/') currentPath += '/';
+  reloadList();
+}
+
+function reloadList() {
+  updatePathDisplay();
+  var container = document.getElementById('fileList');
+  container.innerHTML = '加载中...';
+
+  ajaxGet('/list?path=' + encodeURIComponent(currentPath), function(status, text) {
+    if(status !== 200) {
+      container.innerHTML = '加载失败，状态码: ' + status;
+      return;
+    }
+
+    var files;
+    try {
+      files = JSON.parse(text);
+    } catch(e) {
+      container.innerHTML = '解析错误';
+      return;
+    }
+
+    if(files.length === 0) {
+      container.innerHTML = '(空目录)';
+      return;
+    }
+
+    container.innerHTML = '';
+    files.forEach(function(file){
+      var row = document.createElement('div');
+      row.className = 'fileRow';
+
+      var nameSpan = document.createElement('span');
+      nameSpan.className = 'fileName';
+      nameSpan.textContent = file.name;
+      nameSpan.title = file.name;
+
+      if(file.isDir) {
+        nameSpan.className += ' dir';
+        nameSpan.onclick = function() {
+          currentPath += file.name + '/';
+          reloadList();
+        };
+      } else {
+        nameSpan.onclick = function() {
+          var filePath = currentPath + file.name;
+          window.location.href = 'fileedit.html?path=' + encodeURIComponent(filePath);
+        };
+      }
+
+      var sizeSpan = document.createElement('span');
+      sizeSpan.textContent = file.isDir ? '[目录]' : (file.size || 0) + ' bytes';
+
+      var delBtn = document.createElement('button');
+      delBtn.textContent = '删除';
+      delBtn.onclick = function() {
+        var delPath = currentPath + file.name;
+        if(confirm('确认删除 "' + delPath + '" ?')) {
+          ajaxPost('/delete?path=' + encodeURIComponent(delPath), '', function(status) {
+            if(status === 200) {
+              alert('删除成功');
+              reloadList();
+            } else {
+              alert('删除失败，状态码: ' + status);
+            }
+          });
+        }
+      };
+
+      row.appendChild(nameSpan);
+      row.appendChild(sizeSpan);
+      row.appendChild(delBtn);
+	  
+      if (!file.isDir) {
+        var downBtn = document.createElement('button');
+        downBtn.textContent = '下载';
+        downBtn.onclick = function() {
+          var filePath = currentPath + file.name;
+          var a = document.createElement('a');
+          a.href = encodeURI(filePath);
+          a.download = file.name;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        };
+        row.appendChild(downBtn);
+      }
+
+      container.appendChild(row);
+    });
+  });
+}
+
+function createFile() {
+  var newFile = document.getElementById('newFileName').value.trim();
+  if(!newFile) {
+    alert('请输入文件名');
+    return;
+  }
+  var fullPath = currentPath + newFile;
+  var data = 'path=' + encodeURIComponent(fullPath) + '&content=';
+  ajaxPost('/edit', data, function(status) {
+    if(status === 200) {
+      alert('新建文件成功，跳转编辑页');
+      window.location.href = 'fileedit.html?path=' + encodeURIComponent(fullPath);
+    } else {
+      alert('创建失败，状态码: ' + status);
+    }
+  });
+}
+
+function createDir() {
+  var newDir = document.getElementById('newFileName').value.trim();
+  if(!newDir) {
+    alert('请输入目录名');
+    return;
+  }
+  // 目录路径末尾加斜杠（可选）
+  if(newDir.charAt(newDir.length - 1) !== '/') {
+    newDir += '/';
+  }
+  var fullPath = currentPath + newDir;
+  ajaxPost('/mkdir?path=' + encodeURIComponent(fullPath), '', function(status) {
+    if(status === 200) {
+      alert('新建目录成功');
+      reloadList();
+    } else {
+      alert('创建目录失败，状态码: ' + status);
+    }
+  });
+}
+
+window.onload = reloadList;
+</script>
+
+</body>
+</html>

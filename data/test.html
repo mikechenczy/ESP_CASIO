@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>dcObj Plugin Function Tester</title>
+<style>
+body { font-family: Arial; background: #222; color: #eee; padding: 20px; }
+table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+th, td { border: 1px solid #666; padding: 8px; }
+th { background: #333; }
+td { background: #444; }
+.ok { color: #4caf50; font-weight: bold; }
+.fail { color: #ff5252; font-weight: bold; }
+pre { white-space: pre-wrap; background: #000; padding: 10px; border-radius: 4px; }
+</style>
+</head>
+
+<body>
+
+<h2>dcObj 单独测试页面</h2>
+
+<object name="dcObj" type="application/x-simple-plugin" style="width:0px;height:0px;"></object>
+
+<button onclick="runTests()">开始测试</button>
+
+<table id="resultTable">
+<tr>
+  <th>函数名</th>
+  <th>是否存在</th>
+  <th>调用结果</th>
+</tr>
+</table>
+
+<h3>原始返回数据：</h3>
+<pre id="rawOutput"></pre>
+
+<script>
+function addRow(name, exist, result) {
+    var table = document.getElementById("resultTable");
+    var tr = document.createElement("tr");
+
+    var td1 = document.createElement("td");
+    td1.textContent = name;
+    tr.appendChild(td1);
+
+    var td2 = document.createElement("td");
+    td2.innerHTML = exist ? "<span class='ok'>存在</span>" : "<span class='fail'>不存在</span>";
+    tr.appendChild(td2);
+
+    var td3 = document.createElement("td");
+    td3.textContent = result;
+    tr.appendChild(td3);
+
+    table.appendChild(tr);
+}
+
+function safeCall(funcName, args) {
+    try {
+        var r = dcObj[funcName].apply(dcObj, args || []);
+        return r;
+    } catch (e) {
+        return "调用失败: " + e;
+    }
+}
+
+function runTests() {
+    var funcs = [
+        "getTerminalInfo",
+        "getContentsList",
+        "mediaInfo",
+        "DCSet",
+        "DCFileOpen",
+        "DCFileWrite",
+        "DCFileClose"
+    ];
+
+    var rawAll = "";
+
+    for (var i = 0; i < funcs.length; i++) {
+        var f = funcs[i];
+        var exists = (typeof dcObj[f] === "function");
+        var result = "";
+
+        if (exists) {
+            if (f === "mediaInfo") {
+                result = safeCall(f, [0]); // 只测 mediaInfo(0)
+            } else if (f === "DCSet") {
+                result = safeCall(f, ["SetValue", "TEST_KEY", "123"]);
+            } else if (f === "DCFileOpen") {
+                result = safeCall(f, ["test.tmp", 14]); // 只打开，不写
+            } else {
+                result = safeCall(f);
+            }
+        }
+
+        rawAll += "=== " + f + " ===\n" + result + "\n\n";
+        addRow(f, exists, result);
+    }
+
+    document.getElementById("rawOutput").textContent = rawAll;
+}
+</script>
+
+</body>
+</html>

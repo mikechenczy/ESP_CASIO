@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<title>写信</title>
+<style>
+body{font-family:Arial;padding:20px}
+#editor{border:1px solid #ccc;padding:10px;max-width:800px}
+.line{margin-bottom:8px}
+.chunk{display:inline-block;width:120px;margin-right:4px}
+.chunk input{width:100%;box-sizing:border-box;font-family:monospace}
+.addLineBtn{margin-left:12px}
+#sendBtn{
+  display:inline-block;margin:12px;padding:10px 24px;
+  font-size:18px;font-weight:bold;background-color:#09f;
+  color:white;border:none;border-radius:8px;cursor:pointer;
+}
+#sendBtn:hover{background-color:#0077cc;}#returnBtn{display:inline-block;margin:1px;padding:5px 24px;font-size:18px;font-weight:bold;background-color:#09f;color:white;border:none;border-radius:8px;cursor:pointer;user-select:none;}#returnBtn:hover{background-color:#0077cc;}
+</style>
+<object name="dcObj" type="application/x-simple-plugin" style="width:0px;height:0px;"></object>
+</head>
+<body>
+<button id="returnBtn" onclick="location.href='./'">返回</button>
+<h2>写信</h2>
+
+<div>
+收件人（; 分隔多个）：<br>
+<input id="toUsers" style="width:400px">
+</div>
+
+<hr>
+
+<div id="editor"></div>
+
+<button id="addLineTop" onclick="addLineTop()">+ 新增行</button>
+<br><br>
+
+<button id="sendBtn" onclick="sendMail()">发送</button>
+<script src="/scripts/mac.js" ></script>
+<script>
+var MAX_CHUNK_LEN = 20;
+var lines = [ [''] ]; // 默认一行一块
+
+function splitLineToChunks(line){
+    var arr = [];
+    var i;
+    for(i = 0; i < line.length; i += MAX_CHUNK_LEN){
+        arr.push(line.substring(i, i + MAX_CHUNK_LEN));
+    }
+    if(arr.length === 0) arr.push('');
+    return arr;
+}
+
+function renderEditor(){
+    var editor = document.getElementById('editor');
+    editor.innerHTML = '';
+    var i;
+
+    for(i = 0; i < lines.length; i++){
+        renderLine(i);
+    }
+}
+
+function renderLine(index){
+    var editor = document.getElementById('editor');
+    var lineDiv = document.createElement('div');
+    lineDiv.className = 'line';
+
+    var chunks = lines[index];
+    var j;
+
+    for(j = 0; j < chunks.length; j++){
+        var span = document.createElement('span');
+        span.className = 'chunk';
+        var input = document.createElement('input');
+        input.type = 'text';
+        //input.maxLength = MAX_CHUNK_LEN;
+		input.style.width = '200px';
+        input.value = chunks[j];
+
+        input.onblur = function(){
+            updateFromInputs();
+        };
+
+        span.appendChild(input);
+        lineDiv.appendChild(span);
+    }
+
+    var delBtn = document.createElement('button');
+    delBtn.innerHTML = "删除行";
+    delBtn.style.marginLeft = "100px";
+    delBtn.onclick = function(){
+        if(lines.length > 1){
+            lines.splice(index, 1);
+            renderEditor();
+        }
+    };
+    lineDiv.appendChild(delBtn);
+
+    var addLineBtn = document.createElement('button');
+    addLineBtn.innerHTML = "+ 追加行";
+    addLineBtn.className = "addLineBtn";
+    addLineBtn.onclick = function(){
+        lines.splice(index + 1, 0, ['']);
+        renderEditor();
+    };
+    lineDiv.appendChild(addLineBtn);
+
+    editor.appendChild(lineDiv);
+}
+
+function addLineTop(){
+    lines.push(['']);
+    renderEditor();
+}
+
+function updateFromInputs(){
+    var editor = document.getElementById('editor');
+    var newLines = [];
+    var i;
+
+    for(i = 0; i < editor.children.length; i++){
+        var div = editor.children[i];
+        var inputs = div.getElementsByTagName('input');
+        var j;
+        var str = '';
+        for(j = 0; j < inputs.length; j++){
+            str += inputs[j].value;
+        }
+        newLines.push(splitLineToChunks(str));
+    }
+
+    lines = newLines;
+    renderEditor();
+}
+
+function joinAllLines(){
+    var arr = [];
+    var i,j;
+    for(i = 0; i < lines.length; i++){
+        var str = '';
+        for(j = 0; j < lines[i].length; j++){
+            str += lines[i][j];
+        }
+        arr.push(str);
+    }
+    return arr.join('\n');
+}
+
+/* -------------------
+   用户数据接口相关
+-------------------- */
+
+function fetchUserdata(mac, callback){
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "/fetchUserdata?mac=" + encodeURIComponent(mac), true);
+    xhr.onreadystatechange = function(){
+        if(xhr.readyState === 4){
+            if(xhr.status === 200){
+                var txt = xhr.responseText.trim();
+                if(txt.length === 0){
+                    callback(null);
+                    return;
+                }
+                try{
+                    callback(JSON.parse(txt));
+                }catch(e){
+                    callback(null);
+                }
+            } else {
+                callback(null);
+            }
+        }
+    };
+    xhr.send();
+}
+
+function updateUserdata(mac, data, callback){
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/updateUserdata?mac=" + encodeURIComponent(mac), true);
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.onreadystatechange = function(){
+        if(xhr.readyState === 4){
+            if(xhr.status === 200){
+                if(xhr.responseText.trim().length === 0){
+                    callback("NO_CHANGE");
+                } else {
+                    callback("OK");
+                }
+            } else {
+                callback("ERR");
+            }
+        }
+    };
+    xhr.send(JSON.stringify(data));
+}
+
+/* -------------------
+      发送邮件逻辑
+-------------------- */
+
+function sendMail(){
+    var toStr = document.getElementById('toUsers').value.trim();
+    if(!toStr){
+        alert("请输入收件人");
+        return;
+    }
+
+    var receivers = toStr.split(';');
+    var content = joinAllLines();
+    var now = Math.floor(Date.now()/1000);
+
+    var senderMac;
+    if (!dcObj.getTerminalInfo) {
+        senderMac = "123";
+    } else {
+        var n = dcObj.getTerminalInfo();
+        senderMac = JSON.parse(n).result[1];
+    }
+
+    // 控制数组最大20条
+    function keepMax20(arr) {
+        while(arr.length >= 20) {
+            arr.shift();
+        }
+    }
+
+    // 先获取自己的 userdata
+    fetchUserdata(senderMac, function(myData){
+        if(!myData){
+            alert("读取自己数据失败1");
+            return;
+        }
+        if(!myData.data){
+            alert("读取自己数据失败2");
+            return;
+        }
+        myData = myData.data;
+
+        if(!myData.send) myData.send = [];
+
+        // 逐个发送给对方
+        function sendToOne(index){
+            if(index >= receivers.length){
+                // 全部发送完成，更新自己
+                keepMax20(myData.send);
+                myData.send.push({
+                    time: now,
+                    to: receivers,
+                    content: content
+                });
+
+                updateUserdata(senderMac, myData, function(ret){
+                    if(ret === "NO_CHANGE"){
+                        alert("自己资料未变化（id 相同）");
+                    } else if(ret === "OK"){
+                        alert("发送完毕");
+                    } else {
+                        alert("发送完成但保存自己数据失败");
+                    }
+                });
+                return;
+            }
+
+            var mac = getMacFromName(receivers[index].trim());
+            if(mac.length === 0){
+                sendToOne(index + 1);
+                return;
+            }
+            if(mac === senderMac){
+                alert("跳过发送自己！");
+                sendToOne(index + 1);
+                return;
+            }
+
+            fetchUserdata(mac, function(u){
+                if(!u){
+                    alert("接收者 " + mac + " 数据获取失败");
+                    sendToOne(index + 1);
+                    return;
+                }
+                if(!u.receive) u.receive = [];
+
+                keepMax20(u.receive);
+                u.receive.push({
+                    time: now,
+                    from: senderMac,
+                    content: content
+                });
+
+                updateUserdata(mac, u, function(ret){
+                    sendToOne(index + 1);
+                });
+            });
+        }
+
+        sendToOne(0);
+    });
+}
+
+function getQueryParams() {
+    var params = {};
+    var search = window.location.search.substring(1);
+    if(search) {
+        search.split("&").forEach(function(part){
+            var kv = part.split("=");
+            if(kv.length === 2) {
+                params[kv[0]] = decodeURIComponent(kv[1].replace(/\+/g, " "));
+            }
+        });
+    }
+    return params;
+}
+
+function loadContentToEditor(text) {
+    var arr = text.split('\n');
+    lines = arr.map(function(line){
+        return splitLineToChunks(line);
+    });
+    renderEditor();
+}
+
+window.onload = function(){
+    var params = getQueryParams();
+    if(params.to) {
+        document.getElementById("toUsers").value = params.to;
+    }
+    if(params.content) {
+        loadContentToEditor(params.content);
+    } else {
+        renderEditor();
+    }
+};
+
+
+
+renderEditor();
+</script>
+
+</body>
+</html>

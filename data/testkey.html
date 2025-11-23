@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>键盘输入测试</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 20px; }
+  #keyTest, #inputTest {
+    margin-bottom: 20px;
+    padding: 15px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+  }
+  #keyInfo {
+    margin-top: 10px;
+    font-size: 1.2em;
+    color: #333;
+  }
+  label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: bold;
+  }
+  input[type="text"] {
+    padding: 8px;
+    font-size: 1em;
+    width: 300px;
+    border: 1px solid #aaa;
+    border-radius: 4px;
+  }
+  #returnBtn {
+    display: inline-block;
+    margin: 12px;
+    padding: 10px 24px;
+    font-size: 18px;
+    font-weight: bold;
+    background-color: #09f;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  #returnBtn:hover {
+    background-color: #0077cc;
+  }
+</style>
+</head>
+<body>
+
+<button id="returnBtn" onclick="window.location.href='./'">返回</button>
+
+<div id="keyTest">
+  <label>按键测试（点击此区域后，任意键盘按键都会显示信息）:</label>
+  <div id="keyInfo">请按下任意键...</div>
+</div>
+
+<div id="inputTest">
+  <label for="textInput">文本输入框测试：</label>
+  <input type="text" id="textInput" placeholder="在这里输入文字..." />
+  <div id="inputContent">当前内容: </div>
+</div>
+
+<script>
+  var keyInfo = document.getElementById('keyInfo');
+  var inputContent = document.getElementById('inputContent');
+  var inputBox = document.getElementById('textInput');
+
+  // 监听整个页面的键盘按下事件
+  document.onkeydown = function(e) {
+    e = e || window.event;
+    var code = e.keyCode || e.which;
+    keyInfo.textContent = 'keyCode: ' + code + ', key: ' + e.key + ', code: ' + e.code;
+  };
+
+  // 输入框监听input事件，显示当前内容
+  inputBox.addEventListener('input', function() {
+    inputContent.textContent = '当前内容: ' + this.value;
+  });
+</script>
+
+</body>
+</html>

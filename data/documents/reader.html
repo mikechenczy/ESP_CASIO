@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>背诵篇目 阅读器</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; background: #fff; }
+    h1 { margin-bottom: 10px; }
+    .meta { color: #555; margin-bottom: 20px; }
+    .text { white-space: pre-wrap; line-height: 1.6; }
+    .nav { margin-top: 30px; }
+    .nav a { margin-right: 12px; color: #0077cc; text-decoration: none; }
+    .nav a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div id="content">
+    <h1>加载中…</h1>
+  </div>
+  <div class="nav">
+    <a href="index.html">« 返回目录</a>
+  </div>
+
+  <script>
+    function getQueryParam(variable) {
+  var query = window.location.search.substring(1);
+  var vars = query.split('&');
+  for (var i=0; i<vars.length; i++) {
+    var pair = vars[i].split('=');
+    if(decodeURIComponent(pair[0]) === variable) {
+      return decodeURIComponent(pair[1]);
+    }
+  }
+  return null;
+}
+
+    function loadRecitations(callback) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', 'recitations.json', true);
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4) {
+          if (xhr.status === 200) {
+            var data = JSON.parse(xhr.responseText);
+            callback(data);
+          } else {
+            document.getElementById('content').innerText = '加载失败';
+          }
+        }
+      };
+      xhr.send();
+    }
+
+    var id = getQueryParam('id');
+    loadRecitations(function(list) {
+      var found = null;
+      for (var i = 0; i < list.length; i++) {
+        if (String(list[i].id) === String(id)) {
+          found = list[i];
+          break;
+        }
+      }
+      var container = document.getElementById('content');
+      if (!found) {
+        container.innerHTML = '<h1>未找到篇目</h1>';
+        return;
+      }
+      container.innerHTML = '';
+      var h1 = document.createElement('h1');
+      h1.innerText = found.title;
+      container.appendChild(h1);
+
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.innerText = found.author + ' · ' + found.era;
+      container.appendChild(meta);
+
+      var text = document.createElement('div');
+      text.className = 'text';
+      text.innerText = found.text || '(无内容)';
+      container.appendChild(text);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<title>黄金矿工</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #eee;
+    margin: 0;
+    padding: 20px;
+    user-select: none;
+    overflow: hidden;
+  }
+  #game {
+    position: relative;
+    width: 700px;
+    height: 400px;
+    margin: 0 auto;
+    background: #cfcfcf;
+    border: 2px solid #888;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  #hook {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    background: brown;
+    border-radius: 4px;
+    z-index: 10;
+    transform-origin: 50% 50%;
+  }
+  #rope {
+    position: absolute;
+    width: 2px;
+    background: #555;
+    z-index: 5;
+    transform-origin: 50% 0%;
+  }
+  .item {
+    position: absolute;
+    border-radius: 4px;
+    text-align: center;
+    line-height: 1;
+    font-weight: bold;
+    color: white;
+    user-select: none;
+  }
+  .gold {
+    background: goldenrod;
+  }
+  .bomb {
+    background: darkred;
+  }
+  #scoreboard {
+    margin-top: 10px;
+    font-size: 18px;
+    text-align: center;
+  }
+  #msg {
+    margin-top: 20px;
+    font-size: 20px;
+    color: red;
+    font-weight: bold;
+    text-align: center;
+    height: 30px;
+  }
+  button {
+    margin-top: 10px;
+    padding: 6px 12px;
+    font-size: 16px;
+    cursor: pointer;
+    display: block;
+    margin-left: auto;
+    margin-right: auto;
+  }
+</style>
+<object name="dcObj" type="application/x-simple-plugin" style="width:0px;height:0px;"></object>
+</head>
+<body>
+<div id="scoreboard">得分: 0</div>
+<div id="msg"></div>
+<div id="game">
+  <div id="rope"></div>
+  <div id="hook"></div>
+</div>
+<button id="restartBtn" style="display:none;">重新开始</button>
+
+<script>
+(function(){
+  // 兼容 requestAnimationFrame
+  window.requestAnimationFrame = window.requestAnimationFrame
+    || window.webkitRequestAnimationFrame
+    || window.mozRequestAnimationFrame
+    || window.oRequestAnimationFrame
+    || window.msRequestAnimationFrame
+    || function(callback){ return setTimeout(callback, 16); };
+
+  var game = document.getElementById('game');
+  var hook = document.getElementById('hook');
+  var rope = document.getElementById('rope');
+  var scoreboard = document.getElementById('scoreboard');
+  var msg = document.getElementById('msg');
+  var restartBtn = document.getElementById('restartBtn');
+
+  var centerX = 350; // 钩子旋转中心x（画面中心横向）
+  var centerY = 50;  // 钩子旋转中心y，顶部固定
+
+  var maxAngle = 70; // 最大摆动角度
+  var angle = 0; // 当前角度，0是垂直向下
+  var swingSpeed = 6; // 初始摆动速度（度/帧）
+  var swingDirection = 1; // 1正向，-1反向
+
+  var hookLength = 50; // 钩子当前绳长
+  var hookSpeed = 8; // 钩子伸缩基础速度（像素/帧）
+  var hookState = 'swing'; // 状态：swing(摆动), shoot(伸出), retract(收回), gameover
+
+  var items = []; // 游戏物品数组
+  var grabbedItem = null; // 钩子抓到的物品
+  var score = 0;
+
+  var totalGoldScore = 200; // 固定黄金总分
+  var goldCount = 8; // 固定黄金矿石数量
+  var realMac;
+if (!dcObj.getTerminalInfo) {
+	realMac = "123";
+} else {
+	var n = dcObj.getTerminalInfo();
+	realMac = JSON.parse(n).result[1];
+}
+
+  function initItems() {
+    // 清理旧元素
+    for(var i=0; i<items.length; i++){
+      game.removeChild(items[i].el);
+    }
+    items = [];
+    grabbedItem = null;
+
+    // 固定总黄金分数，随机分配
+    var remainingScore = totalGoldScore;
+    var values = [];
+for(var i = 0; i < goldCount; i++){
+  var val;
+  if(i === goldCount - 1){
+    val = remainingScore;  // 最后一块矿石剩余全部分数
+  } else {
+    var maxVal = Math.min(40, remainingScore - (goldCount - i - 1) * 10);
+    if(maxVal < 10) maxVal = 10;  // 保证最大值不小于最小值10
+    var range = maxVal - 10 + 1;
+    if(range <= 0){
+      val = 10;  // 无法随机时，给最小值
+    } else {
+      val = Math.floor(Math.random() * range) + 10;  // 在10~maxVal之间随机
+    }
+    if(val > remainingScore) val = remainingScore;  // 不超过剩余分数
+  }
+  remainingScore -= val;
+  values.push(val);
+}
+
+
+    for(var i = 0; i < goldCount; i++){
+      var val = values[i];
+      var size = 20 + Math.floor((val / 40) * 30); // 20~50之间
+
+      var x = 50 + Math.random() * (game.clientWidth - 100);
+      var y = 150 + Math.random() * (game.clientHeight - 170);
+
+      var el = document.createElement('div');
+      el.className = 'item gold';
+      el.style.width = size + 'px';
+      el.style.height = size + 'px';
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+      el.innerText = val;
+      game.appendChild(el);
+
+      items.push({el: el, x: x, y: y, size: size, value: val, type: 'gold'});
+    }
+
+    var bombCount = 2 + Math.floor(Math.random() * 2);
+    for(var i=0; i < bombCount; i++){
+      var size = 40;
+      var x = 50 + Math.random() * (game.clientWidth - 100);
+      var y = 150 + Math.random() * (game.clientHeight - 170);
+
+      var el = document.createElement('div');
+      el.className = 'item bomb';
+      el.style.width = size + 'px';
+      el.style.height = size + 'px';
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+      el.innerText = 'B';
+      game.appendChild(el);
+
+      items.push({el: el, x: x, y: y, size: size, type: 'bomb'});
+    }
+  }
+
+  function updateHookAndRope(){
+    var rad = angle * Math.PI / 180;
+    var tipX = centerX + Math.sin(rad) * hookLength;
+    var tipY = centerY + Math.cos(rad) * hookLength;
+	var transformSupport = supportsTransform();
+
+    rope.style.left = centerX + 'px';
+    rope.style.top = centerY + 'px';
+    rope.style.height = hookLength + 'px';
+	if (transformSupport) {
+	rope.style.transform = 'rotate(' + -angle + 'deg)';
+	} else {
+  var x1 = centerX;
+  var y1 = centerY;
+  var dx = tipX - x1;
+  var dy = tipY - y1;
+  var length = Math.sqrt(dx*dx + dy*dy);
+  rope.style.width = '2px';
+  rope.style.height = length + 'px';
+  rope.style.left = (x1 + dx/2 - 1) + 'px';
+  rope.style.top = (y1 + dy/2 - length/2) + 'px';
+  }
+
+    hook.style.left = (tipX - hook.clientWidth/2) + 'px';
+    hook.style.top = (tipY - hook.clientHeight/2) + 'px';
+	if (transformSupport) {
+	hook.style.transform = 'rotate(' + -angle + 'deg)';
+	}
+
+    if(grabbedItem){
+      grabbedItem.el.style.left = (tipX - grabbedItem.size/2) + 'px';
+      grabbedItem.el.style.top = (tipY - grabbedItem.size/2) + 'px';
+    }
+  }
+  function supportsTransform() {
+  var style = document.createElement('div').style;
+  return ('transform' in style) || ('webkitTransform' in style) || ('msTransform' in style) || ('MozTransform' in style) || ('OTransform' in style);
+}
+
+
+  function updateSwing(){
+    angle += swingSpeed * swingDirection;
+    if(angle > maxAngle){
+      angle = maxAngle;
+      swingDirection = -1;
+    } else if(angle < -maxAngle){
+      angle = -maxAngle;
+      swingDirection = 1;
+    }
+    swingSpeed = Math.min(10, 6 + Math.floor(score/100)*0.5);
+    updateHookAndRope();
+  }
+
+  function getRandomHookSpeed(){
+    return 14 + Math.random()*6;
+  }
+
+  function getHookTip(){
+    var rad = angle * Math.PI / 180;
+    return {
+      x: centerX + Math.sin(rad) * hookLength,
+      y: centerY + Math.cos(rad) * hookLength
+    };
+  }
+
+  function checkCollision(){
+    if(grabbedItem) return;
+
+    var tip = getHookTip();
+    for(var i=0; i<items.length; i++){
+      var it = items[i];
+      var centerXIt = it.x + it.size/2;
+      var centerYIt = it.y + it.size/2;
+      var dx = tip.x - centerXIt;
+      var dy = tip.y - centerYIt;
+      var dist = Math.sqrt(dx*dx + dy*dy);
+      if(dist < it.size/2 + hook.clientWidth/2){
+        grabbedItem = it;
+        hookState = 'retract';
+        hookSpeed = hookSpeed * (0.6 + it.size/50);
+        return;
+      }
+    }
+  }
+
+  function shootHook(){
+    if(hookState !== 'swing') return;
+    hookSpeed = getRandomHookSpeed();
+    hookState = 'shoot';
+    msg.innerText = '';
+  }
+
+  function gameOver(reason){
+  hookState = 'gameover';
+  msg.textContent = reason || '游戏结束';
+  restartBtn.style.display = 'inline-block';
+
+  // 调用回调版更新函数
+  updateUserScoreIfHigher(score, function(err){
+    if(err){
+      console.error('用户数据更新失败:', err);
+    } else {
+      console.log('用户分数更新处理完成');
+    }
+
+    // 弹窗提示，放这里保证先完成数据更新
+    var confirmNext = window.confirm(reason + '\n游戏失败！得分：' + score + '\n点击确定开始下一局');
+    if(confirmNext){
+      resetGame();
+    }
+  });
+}
+function updateUserScoreIfHigher(currentScore, callback) {
+  var macKey = 'gold_miner';
+
+  var xhrGet = new XMLHttpRequest();
+  xhrGet.open('GET', '/fetchUserdata?mac=' + macKey, true);
+  xhrGet.onreadystatechange = function() {
+    if (xhrGet.readyState === 4) {
+      if (xhrGet.status >= 200 && xhrGet.status < 300) {
+        var data;
+        try {
+          data = JSON.parse(xhrGet.responseText);
+        } catch(e) {
+          callback(new Error('数据解析错误: ' + e.message));
+          return;
+        }
+
+        var dataObj = data.data || {};
+        var scoreObj = dataObj.score;
+        if (typeof scoreObj !== 'object' || scoreObj === null) {
+          scoreObj = {};
+        }
+
+        // 判断是否有该mac的记录
+        var oldScore = scoreObj[realMac];
+        if (typeof oldScore !== 'number' || oldScore < currentScore) {
+          // 更新或新增
+          scoreObj[realMac] = currentScore;
+        }
+        // 否则不更新
+
+        var updatedData = {
+          score: scoreObj
+        };
+
+        var xhrPost = new XMLHttpRequest();
+        xhrPost.open('POST', '/updateUserdata?mac=' + macKey, true);
+        xhrPost.setRequestHeader('Content-Type', 'application/json;charset=UTF-8');
+        xhrPost.onreadystatechange = function() {
+          if (xhrPost.readyState === 4) {
+            if (xhrPost.status >= 200 && xhrPost.status < 300) {
+              callback(null); // 成功
+            } else {
+              callback(new Error('更新用户数据失败，状态码：' + xhrPost.status));
+            }
+          }
+        };
+        xhrPost.send(JSON.stringify(updatedData));
+
+      } else {
+        callback(new Error('获取用户数据失败，状态码：' + xhrGet.status));
+      }
+    }
+  };
+  xhrGet.send();
+}
+
+
+
+
+
+  function resetGame(){
+    for(var i=0; i<items.length; i++){
+      game.removeChild(items[i].el);
+    }
+    items = [];
+    grabbedItem = null;
+    hookLength = 50;
+    hookState = 'swing';
+    angle = 0;
+    swingDirection = 1;
+    swingSpeed = 1.5;
+    score = 0;
+    scoreboard.innerText = '得分: 0';
+    msg.innerText = '';
+    restartBtn.style.display = 'none';
+    initItems();
+    updateHookAndRope();
+  }
+
+  var msgClearTimeout = null;
+
+  function processHookMotion(){
+    if(hookState === 'shoot'){
+      hookLength += hookSpeed;
+
+      var tip = getHookTip();
+
+      if(tip.x < 0 || tip.x > game.clientWidth || tip.y < 0 || tip.y > game.clientHeight){
+        hookState = 'retract';
+        score -= 5;
+        scoreboard.innerText = '得分: ' + score;
+        msg.innerText = '抓空了，扣5分';
+        clearTimeout(msgClearTimeout);
+        msgClearTimeout = setTimeout(function(){
+          msg.innerText = '';
+        }, 1500);
+      } else {
+        checkCollision();
+      }
+      updateHookAndRope();
+
+    } else if(hookState === 'retract'){
+      hookLength -= hookSpeed;
+    if(hookLength <= 50){
+      hookLength = 50;
+      if(grabbedItem){
+        if(grabbedItem.type === 'bomb'){
+          gameOver('抓到炸弹，游戏结束');
+          return;
+        }
+        score += grabbedItem.value || 0;
+        scoreboard.textContent = '得分: ' + score;
+        game.removeChild(grabbedItem.el);
+        items = items.filter(function(i){ return i !== grabbedItem; });
+        grabbedItem = null;
+
+        // 新增胜利判定：如果没有黄金了，则胜利
+        var hasGold = false;
+        for(var i=0; i<items.length; i++){
+          if(items[i].type === 'gold'){
+            hasGold = true;
+            break;
+          }
+        }
+        if(!hasGold){
+          hookState = 'gameover';
+          var winMsg = '恭喜，抓完所有黄金！得分：' + score;
+          msg.textContent = winMsg;
+          restartBtn.style.display = 'inline-block';
+		  
+		  updateUserScoreIfHigher(score, function(err){
+    if(err){
+      console.error('用户数据更新失败:', err);
+    } else {
+      console.log('用户分数更新处理完成');
+    }
+
+    if(window.confirm(winMsg + '\n点击确定开始下一局')){
+            resetGame();
+          }
+  });
+
+          
+          return;
+        }
+      }
+      hookState = 'swing';
+      updateHookAndRope();
+    } else {
+      updateHookAndRope();
+    }
+    }
+  }
+
+  function gameLoop(){
+    if(hookState === 'swing'){
+      updateSwing();
+    } else if(hookState === 'shoot' || hookState === 'retract'){
+      processHookMotion();
+    }
+    requestAnimationFrame(gameLoop);
+  }
+
+  // 兼容 addEventListener 和 attachEvent
+  function addEvent(element, event, handler){
+    if(element.addEventListener){
+      element.addEventListener(event, handler, false);
+    } else if(element.attachEvent){
+      element.attachEvent('on' + event, handler);
+    } else {
+      element['on' + event] = handler;
+    }
+  }
+  
+  function keyHandler(e){
+    e = e || window.event;
+    var kc = e.keyCode || e.which || 0;
+    if(kc === 13){
+      shootHook();
+      if(e.preventDefault) e.preventDefault();
+      else e.returnValue = false;
+    }
+	if(kc === 27){ // 返回
+      window.location.href='./'
+      return false;
+    }
+  }
+  
+  document.onkeydown = keyHandler;
+
+  addEvent(game, 'click', shootHook);
+  addEvent(restartBtn, 'click', resetGame);
+
+  resetGame();
+  gameLoop();
+
+})();
+</script>
+</body>
+</html>
